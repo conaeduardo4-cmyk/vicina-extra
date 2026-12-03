@@ -7,7 +7,7 @@ import { IC, CATS, CAT, INSIEME_CATS, NUM, SITUAZIONI, SIT, GRUPPI, quizSteps, q
 import { nearby, dist, dirUrl, hoursTxt } from './places.js';
 import { askAI, askDoc, askUpdate } from './ai.js';
 import { acc, shrink } from './account.js';
-import { XN, VICINA, installed, openVicina, installVicina, onLink, parseLink, fromVicina, saveFromVicina } from './sister.js';
+import { XN, GN, VICINA, installed, openVicina, installVicina, onLink, parseLink, fromVicina, saveFromVicina } from './sister.js';
 import { LETTERE, SCADENZE, daysLeft } from './strumenti.js';
 
 const NATIVE = Capacitor.isNativePlatform();
@@ -60,7 +60,9 @@ async function getPos(force) {
   return pos;
 }
 
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2600); }
+let glassUi = false;   // con il Liquid Glass i messaggi brevi li mostra iOS in una capsula di vetro
+function toast(t) { if (glassUi) { GN.glassToast({ text: String(t) }).then(r => { if (!r?.shown) webToast(t); }).catch(() => webToast(t)); return; } webToast(t); }
+function webToast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2600); }
 
 /* ---------------- testo grande ---------------- */
 const isBig = () => document.documentElement.classList.contains('big');
@@ -100,6 +102,58 @@ function back() {
   if (cur !== 'home') { tab('home'); return true; }
   return false;
 }
+
+/* ---------------- Liquid Glass (iPhone con iOS 26+) ----------------
+   Come in Vicina: la barra delle schede la disegna iOS (UITabBar con UIGlassEffect, scripts/ios/ExtraNative.swift),
+   sopra la pagina. Si nasconde da sola con i fogli, l'uscita rapida e le schermate senza barra. */
+const glass = { supported: false, last: '', icons: null, iconsSent: false };
+let glassT = null, glassObs = null;
+const glassOn = () => glass.supported && ls.get('glass') !== '0';
+function syncGlass(now) {
+  if (!GN) return;
+  clearTimeout(glassT);
+  glassT = setTimeout(() => {
+    const on = glassOn();
+    glassUi = on;
+    document.body.classList.toggle('native-glass', on);
+    if (!on) { if (glass.last !== 'off') { glass.last = 'off'; glass.iconsSent = false; GN.setGlassBar({ on: false }).catch(() => {}); } glassObs?.disconnect(); glassObs = null; return; }
+    const nav = $('#nav'), sheet = $('#sheet');
+    const visible = !!nav && !nav.hidden && sheet.hidden && $('#cover').hidden;
+    const o = { on: true, visible, tab: TABS.includes(cur) ? cur : 'home', badges: {}, tint: '#B4A8FF' };
+    if (!glass.icons) { glass.icons = 'wait'; glassIcons().then(ic => { glass.icons = ic; glass.last = ''; syncGlass(true); }); }
+    const send = glass.icons && glass.icons !== 'wait' && !glass.iconsSent;
+    const key = JSON.stringify(o) + (send ? '+ic' : '');
+    if (key === glass.last) return; glass.last = key;
+    if (send) { o.icons = glass.icons; o.titles = Object.fromEntries([...document.querySelectorAll('#nav button[data-tab]')].map(b => [b.dataset.tab, b.querySelector('span')?.textContent || ''])); glass.iconsSent = true; }
+    GN.setGlassBar(o).then(r => { if (r && r.active === false) { glass.supported = false; glass.last = ''; glassUi = false; document.body.classList.remove('native-glass'); } }).catch(() => {});
+    if (!glassObs) {   // la barra segue da sola schermate, fogli e uscita rapida
+      glassObs = new MutationObserver(() => syncGlass());
+      glassObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    }
+  }, now ? 0 : 40);
+}
+// le stesse icone della barra dell'app, come immagini per la barra di iOS (iOS le colora da solo)
+async function glassIcons() {
+  const out = {};
+  for (const b of document.querySelectorAll('#nav button[data-tab]')) {
+    const id = b.querySelector('use')?.getAttribute('href'); const sym = id && document.querySelector(id);
+    if (!sym) continue;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${sym.getAttribute('viewBox') || '0 0 24 24'}" width="84" height="84" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${sym.innerHTML}</svg>`;
+    try {
+      const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await img.decode();
+      const c = document.createElement('canvas'); c.width = c.height = 84; c.getContext('2d').drawImage(img, 0, 0, 84, 84);
+      out[b.dataset.tab] = c.toDataURL('image/png').split(',')[1];
+    } catch { /* resta l'icona di sistema */ }
+  }
+  return out;
+}
+GN?.glassInfo().then(r => {
+  glass.supported = !!r?.supported && (Number(r?.major) || 0) >= 26;
+  if (!glass.supported) return;
+  GN.addListener('glassTab', e => { if (e?.tab && TABS.includes(e.tab)) tab(e.tab); });
+  if (cur === 'tu') R.tu?.();
+  syncGlass(true);
+}).catch(() => {});
 
 /* ---------------- profilo (per chi) ---------------- */
 const PROF = [['tutti', 'Per me'], ['giovani', 'Giovani'], ['famiglie', 'Famiglie'], ['anziani', 'Anziani'], ['disabilita', 'Disabilità']];
@@ -445,6 +499,7 @@ function rTu() {
     </div>
     <div class="card list">
       <button class="row" data-a="big">${sq(CL.green, IC.text)}<span class="fl"><b>Testo più grande</b><span>Ingrandisce testi e pulsanti</span></span><i class="sw${isBig() ? ' on' : ''}" role="switch" aria-checked="${isBig()}"></i></button>
+      ${glass.supported ? `<button class="row" data-a="glass">${sq(CL.violet, IC.sparkle)}<span class="fl"><b>Liquid Glass</b><span>Barra e avvisi in vetro di iOS</span></span><i class="sw${glassOn() ? ' on' : ''}" role="switch" aria-checked="${glassOn()}"></i></button>` : ''}
       ${meRow('pos', 'locate', pos ? CL.green : CL.rose, 'Posizione', pos ? 'Attiva' : 'Da attivare')}
       ${meRow('prof-sheet', 'people', CL.violet, 'Cosa mostrare in Home', esc(PROF.find(x => x[0] === prof)?.[1] || ''))}
     </div>
@@ -905,6 +960,7 @@ document.addEventListener('click', async e => {
     case 'back': back(); break;
     case 'sheet-x': closeSheet(); break;
     case 'big': setBig(!isBig()); R[cur]?.(); toast(isBig() ? 'Testo più grande' : 'Testo normale'); break;
+    case 'glass': ls.set('glass', glassOn() ? '0' : '1'); syncGlass(true); R[cur]?.(); break;
     case 'prof': prof = k; ls.set('prof', k); rHome(); break;
     case 'prof-sheet': sheet(`<h2>Cosa mostrare in Home</h2><p class="sub">Scegli per chi sono i luoghi in evidenza.</p><div class="card list">${PROF.map(([k2, t2]) => `<button class="row" data-a="prof-set" data-k="${k2}"><span class="fl"><b>${t2}</b></span>${prof === k2 ? I('check', 'ok') : ''}</button>`).join('')}</div>`); break;
     case 'prof-set': prof = k; ls.set('prof', k); closeSheet(); rTu(); break;

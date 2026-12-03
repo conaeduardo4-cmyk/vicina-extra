@@ -11,6 +11,8 @@ export const VICINA = {
 };
 const Apk = ANDROID ? registerPlugin('ApkUpdater') : null;
 export const XN = ANDROID ? registerPlugin('ExtraNative') : null;
+// iPhone: stesso nome, ma solo il Liquid Glass di iOS 26 (scripts/ios/ExtraNative.swift)
+export const GN = IOS ? registerPlugin('ExtraNative') : null;
 let Launcher = null;
 // Attenzione: un plugin di Capacitor non va mai restituito da una funzione async né atteso con await:
 // ha un finto «then» e l'attesa non finirebbe mai. Per questo qui si carica e basta, e poi si usa la variabile.
