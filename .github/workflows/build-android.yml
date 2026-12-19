@@ -110,7 +110,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'Per mostrarti i servizi e i luoghi vicino a te.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Per scegliere la foto del profilo.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Per scattare la foto del profilo.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes array" -c "Add :LSApplicationQueriesSchemes:0 string vicina" $P || true
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes array" -c "Add :LSApplicationQueriesSchemes:0 string vicina" -c "Add :LSApplicationQueriesSchemes:1 string vicinasocial" $P || true
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string vicinaextra" $P || true
           npx capacitor-assets generate --ios --iconBackgroundColor '#5B43F0' --splashBackgroundColor '#0B0D13' --splashBackgroundColorDark '#0B0D13' || echo "::warning::Icone iOS non generate"
           ruby scripts/ios-native.rb || echo "::warning::Liquid Glass non aggiunto (ios-native.rb): l'app si compila lo stesso"

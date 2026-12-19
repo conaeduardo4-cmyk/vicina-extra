@@ -19,6 +19,7 @@ if (fs.existsSync(man)) {
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="vicina" /></intent>
         <package android:name="it.vicina.app" />
+        <package android:name="it.vicina.social" />
     </queries>\n</manifest>`);
   // lettura ad alta voce: da Android 11 il motore vocale del telefono va dichiarato, altrimenti non si trova
   if (!s.includes('android.intent.action.TTS_SERVICE')) s = s.replace('</queries>', '    <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n    </queries>');

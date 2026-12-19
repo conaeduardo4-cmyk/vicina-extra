@@ -1,16 +1,18 @@
 // Vicina Extra: servizi sociali, welfare e luoghi per stare insieme.
-import { copyText } from './compat.js';   // per primo: funzioni mancanti sui telefoni vecchi
+import { copyText, IOS as IOS_ } from './compat.js';   // per primo: funzioni mancanti sui telefoni vecchi
 import '@fontsource-variable/manrope';
 import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { IC, CATS, CAT, INSIEME_CATS, NUM, SITUAZIONI, SIT, GRUPPI, quizSteps, qText, qOpts, quizResult, TUTELE, TUT } from './data.js';
 import { nearby, dist, dirUrl, hoursTxt } from './places.js';
-import { askAI, askDoc, askUpdate } from './ai.js';
+import { askAI, askDoc, askUpdate, SB_URL, SB_KEY } from './ai.js';
+import { ssoStart, ssoFinish, ssoButton, SSO_CSS } from './sso.js';
 import { acc, shrink } from './account.js';
-import { XN, GN, VICINA, installed, openVicina, installVicina, onLink, parseLink, fromVicina, saveFromVicina } from './sister.js';
+import { XN, GN, VICINA, SOCIAL, installed, openVicina, installVicina, socialInstalled, openSocial, installSocial, onLink, parseLink, fromVicina, saveFromVicina } from './sister.js';
 import { LETTERE, SCADENZE, daysLeft } from './strumenti.js';
 
 const NATIVE = Capacitor.isNativePlatform();
+{ const st = document.createElement('style'); st.textContent = SSO_CSS; document.head.appendChild(st); }
 const VER = import.meta.env.VITE_APP_VERSION || '1.4.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -227,7 +229,8 @@ const funCard = f => { const c = CAT[f.cat]; return `<button class="fun" data-a=
 /* ---------- l'altra app: Vicina (SOS). Le due app si aprono a vicenda e si passano le informazioni ---------- */
 let otherInstalled = null;
 async function checkOther() { otherInstalled = await installed(); return otherInstalled; }
-const otherApp = () => `<button class="otherapp" data-a="vicina">${sq(['#E5484D', '#fff'], IC.shield)}<span class="fl"><b>Vicina</b><span>SOS e aiuto in emergenza · ${otherInstalled ? 'Collegata' : 'Scopri come funziona'}</span></span>${I('chev', 'chev')}</button>`;
+const otherApp = () => `<button class="otherapp" data-a="vicina">${sq(['#E5484D', '#fff'], IC.shield)}<span class="fl"><b>Vicina</b><span>SOS e aiuto in emergenza · ${otherInstalled ? 'Collegata' : 'Scopri come funziona'}</span></span>${I('chev', 'chev')}</button>`
+  + `<button class="otherapp so" data-a="social">${sq(['#14A673', '#fff'], IC.people)}<span class="fl"><b>Vicina Social</b><span>Post, storie ed eventi con le persone vicine</span></span>${I('chev', 'chev')}</button>`;
 // quello che passiamo a Vicina quando la apriamo: le guide scelte per te e i luoghi salvati
 const forVicina = () => {
   const r = quiz ? quizResult(quiz.r) : null;
@@ -507,6 +510,7 @@ function rTu() {
       ${meRow('insieme', 'heart', CL.green, 'Non sentirti solo')}
       ${meRow('nums', 'phone', CL.rose, 'Numeri utili')}
       <button class="row" data-a="vicina">${sq(['#E5484D', '#fff'], IC.shield)}<span class="fl"><b>Vicina, SOS ed emergenze</b><span>${otherInstalled ? 'Collegata · apri' : 'Scopri e installa'}</span></span>${I('chev', 'chev')}</button>
+      <button class="row" data-a="social">${sq(['#14A673', '#fff'], IC.people)}<span class="fl"><b>Vicina Social</b><span>Post, storie ed eventi</span></span>${I('chev', 'chev')}</button>
       ${meRow('info', 'info', CL.gray, 'Privacy e informazioni')}
     </div>
     ${acc.user ? `<div class="card list"><button class="row" data-a="logout">${sq(CL.gray, IC.out)}<span class="fl"><b>Esci</b><span>${esc(acc.user.email || '')}</span></span></button></div>`
@@ -526,6 +530,7 @@ function rAuth() {
   $('#s-auth').innerHTML = `<div class="bar"><button class="roundbtn" data-a="back" aria-label="Indietro">${I('back')}</button></div>
     <header class="pagehead"><i class="ai-logo xl">${I('shield')}</i><h1 class="h1" style="margin-top:18px">${up ? 'Crea il tuo account' : 'Accedi'}</h1>
       <p class="lead">${up ? 'Vale anche per Vicina, l’app per le emergenze.' : 'Usa l’email e la password del tuo account Vicina.'}</p></header>
+    ${ssoButton()}<div class="vsso-or">oppure con email</div>
     <div class="seg"><button class="${!up ? 'on' : ''}" data-a="auth-mode" data-k="in">Accedi</button><button class="${up ? 'on' : ''}" data-a="auth-mode" data-k="up">Registrati</button></div>
     <form data-f="auth" class="form">
       <label class="field"><span>Email</span><input id="au-em" type="email" inputmode="email" autocomplete="email" placeholder="nome@esempio.it" required></label>
@@ -534,7 +539,7 @@ function rAuth() {
       <button class="btn white" type="submit">${up ? 'Crea account' : 'Accedi'}</button>
     </form>
     ${!up ? `<button class="link center" data-a="auth-reset">Password dimenticata?</button>` : ''}
-    <p class="muted small pad center">Se in Vicina entri con Google, imposta una password da Vicina (Password dimenticata) e usala qui.</p>`;
+    <p class="muted small pad center">Con «Accedi con Vicina» entri con l’account di Vicina senza scrivere la password: basta avere Vicina sul telefono, collegata.</p>`;
   show('auth', cur !== 'auth');
 }
 function rSetup() {
@@ -613,6 +618,56 @@ function rVicina() {
       <button class="row" data-a="invite">${sq(['rgba(156,140,255,.16)', '#B4A8FF'], IC.send)}<span class="fl"><b>Invita dalle chat di Vicina</b><span>Arriva con il tasto «Installa»</span></span>${I('chev', 'chev')}</button>
     </div>
     <p class="muted small pad center">Vicina non sostituisce il 112. L’APK arriva dalle release ufficiali su GitHub.</p>`;
+}
+/* ================= VICINA SOCIAL ================= */
+let socInst = false;
+const SO_SHOTS = ['feed', 'eventi', 'storia', 'tu'].map(n => `altra/social-${n}.webp`);
+async function rSocial() {
+  socInst = await socialInstalled();
+  $('#s-social').innerHTML = `
+    <div class="glow" style="--g:#14A673"></div>
+    <div class="bar"><button class="roundbtn" data-a="back" aria-label="Indietro">${I('back')}</button><span class="fl"></span><span class="chip-st${socInst ? ' ok' : ''}">${socInst ? 'Installata' : 'Android e iPhone'}</span></div>
+    <div class="sis-hero">
+      <div class="sis-txt"><p class="eyebrow" style="color:#7DF0C2">LA TERZA APP</p><h1 class="title">Vicina Social</h1><p class="lead">Post, storie con la musica ed eventi dal vivo con le persone vicine. Chi organizza un incontro ha verificato il volto.</p></div>
+      ${phone(SO_SHOTS, '#14A673')}
+    </div>
+    <div class="acts-main">${socInst ? `<button class="btn green" data-a="so-open">${I('people')}Apri Vicina Social</button>` : `<button class="btn green" data-a="so-install">${I('down')}${NATIVE ? 'Installa Vicina Social' : 'Scarica Vicina Social'}</button>`}</div>
+    <div class="label">Cosa trovi</div>
+    <div class="card list">
+      <div class="row">${sq(['rgba(47,203,140,.16)', '#7DF0C2'], IC.camera)}<span class="fl"><b>Post e storie</b><span>Filtri, testo, disegni e musica; le storie più belle restano in evidenza.</span></span></div>
+      <div class="row">${sq(['rgba(96,165,250,.16)', '#93C5FD'], IC.people)}<span class="fl"><b>Follower e amici</b><span>Se vi seguite a vicenda diventate amici.</span></span></div>
+      <div class="row">${sq(['rgba(240,176,84,.16)', '#F0B054'], IC.clock)}<span class="fl"><b>Eventi dal vivo</b><span>Per crearli serve la verifica del volto, unirsi è libero.</span></span></div>
+      <div class="row">${sq(['rgba(47,203,140,.16)', '#7DF0C2'], IC.pin)}<span class="fl"><b>Amici sulla mappa</b><span>Solo se la accendi e solo agli amici. Si spegne dopo 2 ore.</span></span></div>
+    </div>
+    <div class="label">Con Vicina Extra</div>
+    <div class="card list">
+      <div class="row">${sq(['rgba(229,72,77,.16)', '#FF8A94'], IC.shield)}<span class="fl"><b>Accedi con Vicina</b><span>In tutte e due le app entri con un tocco dall’app Vicina.</span></span></div>
+      <div class="row">${sq(['rgba(52,211,153,.15)', '#34D399'], IC.user)}<span class="fl"><b>Stesso account</b><span>Lo stesso di Vicina e di Vicina Extra.</span></span></div>
+      <div class="row">${sq(['rgba(156,140,255,.16)', '#B4A8FF'], IC.heart)}<span class="fl"><b>Dai 14 anni, con regole per i ragazzi</b><span>Gli adulti scrivono ai minorenni solo con una richiesta, che si può rifiutare o bloccare.</span></span></div>
+    </div>
+    <p class="muted small pad center">L’APK arriva dalle release ufficiali su GitHub.</p>`;
+}
+async function doSocialInstall(btn) {
+  const lab = btn.innerHTML; btn.disabled = true;
+  try { const r = await installSocial(p => { btn.textContent = `Scarico Vicina Social… ${p}%`; }); if (r === 'settings') toast('Consenti a Vicina Extra di installare app, poi tocca di nuovo «Installa»'); }
+  catch (e) { toast(e.message || 'Download non riuscito, riprova'); }
+  finally { btn.disabled = false; btn.innerHTML = lab; }
+}
+// «Accedi con Vicina»: apre Vicina, che chiede conferma e ci rimanda il codice
+async function vicinaLogin() {
+  if (NATIVE && await checkOther()) {
+    const path = await ssoStart('extra');
+    if (await openVicina(path)) { toast('Conferma in Vicina'); return; }
+  }
+  sheet(`<h2>Accedi con Vicina</h2><p class="sub">Serve l’app Vicina su questo telefono, con il tuo account. Se non ce l’hai, installala oppure accedi con email e password.</p>
+    <div class="acts-main"><button class="btn red" data-a="v-install">${I('down')}${NATIVE ? 'Installa Vicina' : 'Scarica Vicina'}</button></div>`);
+}
+async function vicinaLoginFinish(url) {
+  try {
+    const t = await ssoFinish(url, 'extra', SB_URL, SB_KEY);
+    await acc.setSession(t);
+    toast('Sei entrato con Vicina'); tab('tu');
+  } catch (e) { toast(e.message); }
 }
 async function doInstall(btn) {
   if (!NATIVE) { openUrl(VICINA.web); return; }
@@ -886,6 +941,7 @@ async function sendInvites(btn) {
 /* ================= link da Vicina ================= */
 onLink(url => {
   const L = parseLink(url); if (!L) return;
+  if (L.route === 'sso') { vicinaLoginFinish(url); return; }
   if (L.data && L.data.app === 'vicina') saveFromVicina(L.data);
   stack = [];
   switch (L.route) {
@@ -978,7 +1034,11 @@ document.addEventListener('click', async e => {
     case 'url': openUrl(t.dataset.u); break;
     case 'vicina': await checkOther(); rVicina(); show('vicina'); break;
     case 'v-open': if (!(await goVicina('extra'))) toast('Vicina non si apre: prova a installarla'); break;
-    case 'v-install': doInstall(t); break;
+    case 'v-install': closeSheet?.(); doInstall(t); break;
+    case 'v-login': vicinaLogin(); break;
+    case 'social': rSocial(); show('social'); break;
+    case 'so-open': if (!(await openSocial('feed'))) openUrl(SOCIAL.web); break;
+    case 'so-install': if (NATIVE && !IOS_) doSocialInstall(t); else openUrl(SOCIAL.web); break;
     case 't-sos': toolSos(); break;
     case 't-crea': case 'crea': crea.q = t.dataset.q ? 'Una guida pratica su: ' + t.dataset.q : crea.q; rCrea(); show('crea'); break;
     case 'crea-kind': crea.kind = k; rCrea(); break;

@@ -4,6 +4,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const NATIVE = Capacitor.isNativePlatform(), ANDROID = Capacitor.getPlatform() === 'android', IOS = Capacitor.getPlatform() === 'ios';
+export const SOCIAL = {
+  pkg: 'it.vicina.social', scheme: 'vicinasocial://',
+  apk: 'https://github.com/conaeduardo4-cmyk/Vicina-Social/releases/latest/download/VicinaSocial.apk',
+  web: 'https://vicina.netlify.app/social/'
+};
 export const VICINA = {
   pkg: 'it.vicina.app', scheme: 'vicina://',
   apk: 'https://github.com/conaeduardo4-cmyk/vicina-app/releases/latest/download/Vicina.apk',
@@ -44,6 +49,28 @@ export async function installed() {
   if (!ANDROID) return false;
   try { return !!(await XN.installed({ pkg: VICINA.pkg })).value; } catch { /* plugin vecchio: sotto */ }
   try { await loadLauncher(); return !!(await Launcher.canOpenUrl({ url: VICINA.pkg })).value; } catch { return false; }
+}
+
+// Vicina Social c'è? (Android: pacchetto; iPhone: link vicinasocial:// dichiarato in Info.plist)
+export async function socialInstalled() {
+  if (IOS) { try { await loadLauncher(); return !!(await Launcher.canOpenUrl({ url: SOCIAL.scheme })).value; } catch { return false; } }
+  if (!ANDROID) return false;
+  try { return !!(await XN.installed({ pkg: SOCIAL.pkg })).value; } catch { /* sotto */ }
+  try { await loadLauncher(); return !!(await Launcher.canOpenUrl({ url: SOCIAL.pkg })).value; } catch { return false; }
+}
+export async function openSocial(path = 'feed') {
+  const url = SOCIAL.scheme + path;
+  if (XN) { try { await XN.openApp({ pkg: SOCIAL.pkg, url }); return true; } catch { /* sotto */ } }
+  try { await loadLauncher(); const r = await Launcher.openUrl({ url }); if (!r || r.completed !== false) return true; } catch { /* */ }
+  return false;
+}
+export async function installSocial(onProgress) {
+  if (!Apk) { window.open(SOCIAL.web, '_blank'); return 'web'; }
+  const info = await Apk.info().catch(() => ({ canInstall: true }));
+  if (info.canInstall === false) { await Apk.openInstallSettings().catch(() => {}); return 'settings'; }
+  const h = await Apk.addListener('progress', e => onProgress?.(e.percent));
+  try { await Apk.downloadAndInstall({ url: SOCIAL.apk, name: 'vicina-social.apk' }); return 'ok'; }
+  finally { h.remove(); }
 }
 
 // apre Vicina su una sezione (sos, walk, siren, extra…) passando le nostre informazioni

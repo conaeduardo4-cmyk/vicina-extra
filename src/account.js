@@ -42,6 +42,8 @@ export const acc = {
   async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw err(error); },
   async signUp(email, password) { const { data, error } = await sb.auth.signUp({ email, password }); if (error) throw err(error); return { needsConfirm: !data.session }; },
   async reset(email) { const { error } = await sb.auth.resetPasswordForEmail(email); if (error) throw err(error); },
+  // «Accedi con Vicina»: la sessione arriva già pronta dalla funzione vicina-sso
+  async setSession(t) { const { error } = await sb.auth.setSession(t); if (error) throw err(error); },
   async signOut() { const { error } = await sb.auth.signOut(); if (error) await sb.auth.signOut({ scope: 'local' }); },
   // profilo nuovo (chi crea l'account da qui): stessi campi obbligatori di Vicina
   async create(d) {

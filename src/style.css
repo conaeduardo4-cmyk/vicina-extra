@@ -587,3 +587,7 @@ html.big .tools{grid-template-columns:1fr}
   .ai-greet{font-size:24px}
   .kinds{grid-template-columns:1fr 1fr}
 }
+
+/* Vicina Social */
+.btn.green{background:linear-gradient(180deg,#3FE0A1,#14A673);color:#04140D}
+.otherapp.so .sq.tint{box-shadow:0 8px 20px -8px rgba(20,166,115,.8)}
